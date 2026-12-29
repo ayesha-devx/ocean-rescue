@@ -111,3 +111,48 @@ export async function getRiskWeights() {
 
   return await res.json();
 }
+
+/**
+ * Fetch Geographical ALDFG Hotspot clusters and concentration statistics.
+ */
+export async function getGeographicalHotspots({ radiusKm = 10.0, minPoints = 1, includeUnverified = true } = {}) {
+  const params = new URLSearchParams();
+  if (radiusKm != null) params.append('radius_km', String(radiusKm));
+  if (minPoints != null) params.append('min_points', String(minPoints));
+  if (includeUnverified != null) params.append('include_unverified', String(includeUnverified));
+
+  const url = `${BASE}/api/v1/risk/hotspots?${params.toString()}`;
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || `Failed to fetch geographical hotspots (${res.status})`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Fetch detailed metrics and contributing incidents for a specific ALDFG hotspot.
+ */
+export async function getHotspotById(hotspotId, { radiusKm = 10.0, includeUnverified = true } = {}) {
+  const params = new URLSearchParams();
+  if (radiusKm != null) params.append('radius_km', String(radiusKm));
+  if (includeUnverified != null) params.append('include_unverified', String(includeUnverified));
+
+  const url = `${BASE}/api/v1/risk/hotspots/${encodeURIComponent(hotspotId)}?${params.toString()}`;
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+  });
+
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || `Failed to fetch hotspot details (${res.status})`);
+  }
+
+  return await res.json();
+}
+

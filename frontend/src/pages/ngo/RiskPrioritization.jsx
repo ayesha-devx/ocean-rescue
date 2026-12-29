@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import EmptyState from '../../components/ngo/EmptyState';
+import GeographicalHotspotView from '../../components/ngo/GeographicalHotspotView';
 import {
   getRiskQueue,
   getIncidentRisk,
@@ -43,6 +44,25 @@ export const RiskPrioritization = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+
+  // Active top-level view: 'queue' (Incident Priority Queue) | 'hotspots' (Geographical ALDFG Hotspot Risk Analysis)
+  const [activeView, setActiveView] = useState(() => (searchParams.get('tab') === 'hotspots' ? 'hotspots' : 'queue'));
+
+  const handleViewChange = (view) => {
+    setActiveView(view);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (view === 'hotspots') {
+          next.set('tab', 'hotspots');
+        } else {
+          next.delete('tab');
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   // Filter state
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -400,7 +420,67 @@ export const RiskPrioritization = () => {
         </div>
       </section>
 
-      {/* Metric Overview Bento Cards (System-wide verified incident summary) */}
+      {/* View Switcher Sub-Navigation */}
+      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D8ECEC] pb-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => handleViewChange('queue')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold font-display transition-all ${
+              activeView === 'queue'
+                ? 'bg-[#173B4D] text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:text-[#173B4D] border border-[#D8ECEC] hover:bg-slate-50'
+            }`}
+          >
+            <span className="material-symbols-outlined text-base">format_list_numbered</span>
+            <span>Incident Priority Queue (5-Factor Risk)</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
+                activeView === 'queue' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {queueData.total_assessed}
+            </span>
+          </button>
+
+          <button
+            onClick={() => handleViewChange('hotspots')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold font-display transition-all ${
+              activeView === 'hotspots'
+                ? 'bg-[#087E8B] text-white shadow-xs'
+                : 'bg-white text-slate-600 hover:text-[#087E8B] border border-[#D8ECEC] hover:bg-[#EAF7F7]'
+            }`}
+          >
+            <span className="material-symbols-outlined text-base">radar</span>
+            <span>Geographical ALDFG Hotspots</span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold uppercase ${
+                activeView === 'hotspots'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-rose-100 text-rose-700'
+              }`}
+            >
+              Spatial Concentration
+            </span>
+          </button>
+        </div>
+
+        <div className="text-[11px] font-mono text-slate-500 hidden sm:flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#087E8B]"></span>
+          <span>Decision Support Subsystems: Independent Multi-Criteria Queue &amp; Spatial Clustering</span>
+        </div>
+      </section>
+
+      {/* Main View Content Switcher */}
+      {activeView === 'hotspots' ? (
+        <GeographicalHotspotView
+          onSelectIncidentInQueue={(reportId) => {
+            setSelectedIncidentId(reportId);
+            handleViewChange('queue');
+          }}
+        />
+      ) : (
+        <>
+          {/* Metric Overview Bento Cards (System-wide verified incident summary) */}
       <div className="flex flex-col gap-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-slate-500 px-1">
           <div>
@@ -1465,6 +1545,8 @@ export const RiskPrioritization = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Algorithmic Weights Configuration Modal */}
       {showWeightsModal && (

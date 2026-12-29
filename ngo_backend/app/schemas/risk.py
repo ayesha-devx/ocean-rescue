@@ -178,3 +178,126 @@ class RiskQueueResponse(BaseModel):
     items: List[RiskAssessmentResponse]
     weights: RiskWeightConfig
 
+
+# ============================================================================
+# Geographical ALDFG Hotspot Risk Analysis Schemas
+# Spatial clustering, deduplication, and concentration assessment
+# ============================================================================
+
+class HotspotSeverityEnum(str, Enum):
+    HIGH = "high"
+    MODERATE = "moderate"
+    LOW = "low"
+
+
+class HotspotContributingIncident(BaseModel):
+    """
+    Representation of an individual gear report contributing to a spatial hotspot.
+    Preserves original coordinates, accuracy tier, deduplication flag, and individual risk score.
+    """
+    report_id: int
+    gear_type: str
+    status: str = Field(..., description="Workflow status: verified, reported, recovered, etc.")
+    is_verified: bool = Field(..., description="True if status == 'verified'")
+    is_duplicate: bool = Field(default=False, description="True if flagged as spatial/temporal duplicate of another report")
+    duplicate_group_id: Optional[int] = Field(default=None, description="Identifier of the duplicate cluster within hotspot")
+    latitude: float
+    longitude: float
+    reported_at: Optional[datetime] = None
+    loss_date_time: Optional[datetime] = None
+    location_type: Optional[str] = Field(default="exact_gps", description="exact_gps, manual_estimate, or historical")
+    reporting_method: Optional[str] = None
+    uncertainty_radius_m: Optional[float] = Field(default=50.0, description="Location uncertainty radius in meters")
+    distance_from_centroid_km: float = Field(..., description="Distance in kilometers from the hotspot analytical centroid")
+    individual_risk_score: Optional[float] = Field(default=None, description="Independent 0-100 multi-criteria risk score if assessed")
+    individual_priority: Optional[str] = Field(default=None, description="Independent priority band: critical, high, medium, low")
+    recency_category: str = Field(..., description="Recency classification: recent (<30d), intermediate (30-90d), historical (>90d)")
+    recency_days: Optional[float] = Field(default=None, description="Elapsed days since report creation")
+
+
+class LocationQualityBreakdown(BaseModel):
+    """
+    Granular data quality breakdown for gear reports in the hotspot.
+    """
+    exact_gps_count: int = 0
+    manual_estimate_count: int = 0
+    other_count: int = 0
+    avg_uncertainty_radius_m: float = 0.0
+    min_uncertainty_radius_m: float = 0.0
+    max_uncertainty_radius_m: float = 0.0
+    high_accuracy_pct: float = Field(0.0, description="Percentage of reports with exact GPS coordinates")
+
+
+class HotspotRecencyBreakdown(BaseModel):
+    """
+    Temporal recency distribution of sightings within the cluster.
+    """
+    recent_30d_count: int = 0
+    intermediate_90d_count: int = 0
+    historical_older_count: int = 0
+    most_recent_date: Optional[datetime] = None
+    oldest_date: Optional[datetime] = None
+    recency_trend: str = Field("active_recent", description="active_recent, periodic_intermediate, dormant_historical")
+
+
+class HotspotDetail(BaseModel):
+    """
+    Spatial cluster of ALDFG reports indicating geographic concentration.
+    """
+    hotspot_id: str = Field(..., description="Unique alphanumeric identifier (e.g. HS-01)")
+    cluster_index: int = Field(..., description="Sequential cluster index")
+    name: str = Field(..., description="Geographical descriptive designation")
+    center_latitude: float = Field(..., description="Calculated analytical centroid latitude")
+    center_longitude: float = Field(..., description="Calculated analytical centroid longitude")
+    centroid_disclaimer: str = Field(
+        default="Analytical spatial centroid for regional monitoring and operational planning; does not represent a confirmed physical gear position.",
+        description="Explicit qualification that centroid is a statistical center, not physical gear location"
+    )
+    severity: HotspotSeverityEnum = Field(..., description="Concentration level: high, moderate, low")
+    severity_label: str = Field(..., description="Human-readable severity title: High Concentration, Moderate Concentration, Low Concentration")
+    total_reports_count: int = Field(..., description="Total raw report submissions in cluster")
+    unique_incidents_count: int = Field(..., description="Deduplicated distinct physical gear items")
+    unique_verified_count: int = Field(..., description="Count of deduplicated verified incidents")
+    unique_unverified_count: int = Field(..., description="Count of deduplicated unverified reports")
+    duplicate_reports_count: int = Field(0, description="Number of duplicate submissions detected")
+    cluster_radius_km: float = Field(10.0, description="Spatial clustering radius in kilometers")
+    max_spread_km: float = Field(..., description="Maximum distance from centroid to any incident in cluster")
+    gear_types_represented: List[str] = Field(default_factory=list, description="Unique gear categories detected in cluster")
+    dominant_gear_type: Optional[str] = Field(None, description="Most frequent gear type in this hotspot")
+    location_quality: LocationQualityBreakdown
+    recency_breakdown: HotspotRecencyBreakdown
+    recommended_actions: List[str] = Field(default_factory=list, description="Advisory operational next steps (monitoring, sonar, inspection)")
+    operational_summary: str = Field(..., description="Analytical synthesis of the hotspot risk context")
+    contributing_incidents: List[HotspotContributingIncident] = Field(default_factory=list)
+
+
+class HotspotSummaryStats(BaseModel):
+    """
+    High-level metrics across all detected geographic hotspots.
+    """
+    total_hotspots: int = 0
+    high_concentration_count: int = 0
+    moderate_concentration_count: int = 0
+    low_concentration_count: int = 0
+    total_unique_incidents_analyzed: int = 0
+    total_raw_reports_analyzed: int = 0
+    verified_incidents_in_hotspots: int = 0
+    unverified_reports_in_hotspots: int = 0
+    analysis_radius_km: float = 10.0
+    generated_at: datetime
+
+
+class HotspotAnalysisResponse(BaseModel):
+    """
+    Top-level payload for the Geographical ALDFG Hotspot Risk Analysis subsystem.
+    """
+    summary: HotspotSummaryStats
+    hotspots: List[HotspotDetail]
+    analysis_parameters: Dict[str, Any]
+    methodology_note: str = Field(
+        default="Spatial DBSCAN clustering based on geodesic distance (10km default radius). "
+                "Duplicate reports within 200m and 72 hours are merged to avoid false inflation. "
+                "Centroids represent mathematical centers for regional patrol planning and must not be treated as exact gear positions."
+    )
+
+

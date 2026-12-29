@@ -16,12 +16,18 @@ from app.schemas.risk import (
     RiskWeightConfig,
     EvaluateRiskRequest,
     RiskWeightResponse,
+    HotspotAnalysisResponse,
+    HotspotDetail,
 )
 from app.services.risk_service import (
     DEFAULT_WEIGHTS,
     get_risk_prioritized_queue,
     evaluate_and_persist_incident_risk,
     calculate_incident_risk,
+)
+from app.services.hotspot_service import (
+    detect_geographical_hotspots,
+    get_single_hotspot,
 )
 
 router = APIRouter(prefix="/risk", tags=["Risk Prioritization"])
@@ -154,3 +160,73 @@ def get_default_weights():
             "low": [0.0, 34.9],
         },
     )
+
+
+# ============================================================================
+# Geographical ALDFG Hotspot Risk Analysis Endpoints
+# ============================================================================
+
+@router.get("/hotspots", response_model=HotspotAnalysisResponse)
+def get_aldfg_hotspots(
+    radius_km: float = Query(10.0, ge=1.0, le=100.0, description="Spatial clustering radius in kilometers (default 10 km)"),
+    min_points: int = Query(1, ge=1, le=50, description="Minimum number of reports to form an identified cluster"),
+    include_unverified: bool = Query(True, description="Include unverified community submissions in spatial density analysis"),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve identified Geographical ALDFG Hotspots across marine operating zones.
+    Clusters reports by geodesic distance, performs spatial deduplication (<200m, <=72h),
+    computes location quality breakdowns, recency trends, and assigns concentration severity.
+    
+    IMPORTANT:
+    - Hotspot concentration is an independent geographical metric and does NOT alter
+      individual incident 0-100 risk prioritization scores.
+    - Centroids represent analytical centers for survey sweeps and must not be treated
+      as confirmed physical gear locations.
+    """
+    try:
+        return detect_geographical_hotspots(
+            db=db,
+            radius_km=radius_km,
+            min_points=min_points,
+            include_unverified=include_unverified,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to calculate geographical ALDFG hotspots: {str(e)}"
+        )
+
+
+@router.get("/hotspots/{hotspot_id}", response_model=HotspotDetail)
+def get_aldfg_hotspot_by_id(
+    hotspot_id: str,
+    radius_km: float = Query(10.0, ge=1.0, le=100.0, description="Spatial clustering radius in kilometers"),
+    include_unverified: bool = Query(True, description="Include unverified reports in cluster analysis"),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve granular details for a single ALDFG hotspot, including all contributing
+    incidents, location accuracy tiers, and recommended non-destructive operational actions.
+    """
+    try:
+        hotspot = get_single_hotspot(
+            db=db,
+            hotspot_id=hotspot_id,
+            radius_km=radius_km,
+            include_unverified=include_unverified,
+        )
+        if not hotspot:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"ALDFG Hotspot '{hotspot_id}' not found."
+            )
+        return hotspot
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve hotspot details: {str(e)}"
+        )
+

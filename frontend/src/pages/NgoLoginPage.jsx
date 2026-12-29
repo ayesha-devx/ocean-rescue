@@ -7,7 +7,7 @@ export const NgoLoginPage = () => {
   const [agency, setAgency] = useState('Ghost Diving & Marine Alliance');
   const [operatorId, setOperatorId] = useState('officer.maritime@oceanrescue.org');
   const [role, setRole] = useState('Field Recovery Specialist');
-  const [password, setPassword] = useState('oceanrescue-demo');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e) => {
@@ -104,6 +104,8 @@ export const NgoLoginPage = () => {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter access password"
+                autoComplete="current-password"
                 className="w-full bg-surface-container-low border border-surface-container rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-secondary font-mono"
               />
             </div>
